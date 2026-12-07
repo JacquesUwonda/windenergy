@@ -18,7 +18,7 @@ class AuthenticationRepositoryImpl extends AuthenticationRepository{
       final ret =  (await dbService.signIn(email: email, password: password)) as Success<String>;
       session = Session(userId: ret.value!);
       if(!getIt.isRegistered<Session>()){
-        getIt.registerSingleton<Session>(session!);
+        getIt.registerCachedFactory<Session>(()=>session!);
       }
       return Success();
     } on ServerException catch(e){

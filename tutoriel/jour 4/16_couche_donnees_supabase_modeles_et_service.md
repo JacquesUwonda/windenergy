@@ -107,12 +107,12 @@ class TurbineSupabaseModel extends Turbine {
 
   factory TurbineSupabaseModel.fromMap({required Map<String, dynamic> map}) {
     return TurbineSupabaseModel(
-      id: map["turbine_id"] as int,
+      id: map["id"] as int,
       customName: map["custom_name"] as String,
       position: PositionSupabaseModel.fromMap(map: map),
       serialNumber: map["serial_number"] as String,
       createdAt: DateTime.parse(map["created_at"]),
-      status: map["status"] == "active" ? TurbineStatus.active : TurbineStatus.inactive,
+      status: map["status"] == "ACTIVE" ? TurbineStatus.active : TurbineStatus.inactive,
     );
   }
 }
@@ -243,7 +243,7 @@ class SupabaseService extends DbService {
       final responseList = await supabaseClient
           .from("turbines_with_status")
           .select()
-          .eq("user_id", userId);
+          .eq("profile_id", userId);
       final ret = <Turbine>[];
       for (final response in responseList) {
         ret.add(TurbineSupabaseModel.fromMap(map: response));
@@ -344,4 +344,4 @@ Pour valider cette étape :
    - Aucune erreur de compilation.
    - Votre application possède désormais une implémentation fonctionnelle complète de sa source de données Cloud avec Supabase !
 
-Passons à la préparation de l'interface utilisateur dans l'[Étape 17 : Introduction à la Couche UI et ViewModel](file:///d:/PROJECT2026/windenergy/tutoriel/jour%204/17_introduction_couche_ui_et_viewmodel.md).
+Passons maintenant au **Jour 5** et à la création de notre moteur d'état MVVM dans l'[Étape 17 : Le moteur d'état MVVM avec `StateNotifier`](file:///d:/PROJECT2026/windenergy/tutoriel/jour%205/17_moteur_etat_state_notifier.md).

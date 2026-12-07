@@ -130,4 +130,4 @@ Pour valider cette étape :
    - Le bandeau rouge de débogage ("DEBUG") a disparu dans le coin supérieur droit grâce à `debugShowCheckedModeBanner: false`.
 
 Vous disposez maintenant d'un projet Flutter sain et prêt à accueillir une architecture professionnelle !
-Passez à l'[Étape 2 : Gestion des dépendances avec pubspec.yaml](file:///d:/PROJECT2026/windenergy/tutoriel/02_gestion_des_dependances.md).
+Passez à l'[Étape 2 : Gestion des dépendances avec `pubspec.yaml`](file:///d:/PROJECT2026/windenergy/tutoriel/jour%201/02_gestion_des_dependances.md).

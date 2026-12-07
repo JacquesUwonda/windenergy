@@ -1,4 +1,4 @@
-# Firebase Étape 7 : Interchangeabilité Totale et Injection avec GetIt
+# Firebase Étape 7 : Interchangeabilité Totale et Injection dans `service_locator.dart`
 
 Dans cette dernière étape du module Firebase, nous allons assister à la concrétisation ultime de tous les efforts architecturaux déployés depuis le Jour 1 : **la substitution transparente de backend**.
 
@@ -30,69 +30,94 @@ Puisque nos Repositories (`AuthenticationRepositoryImpl`, `ProfileRepositoryImpl
 
 ---
 
-## 2. Basculer de Supabase à Firebase dans `GetIt`
+## 2. Basculer de Supabase à Firebase dans `lib/config/service_locator.dart`
 
-Où se fait le choix du backend dans notre code ? **En un seul et unique endroit : l'initialisation du Service Locator `GetIt` !**
+Où se fait le choix du backend dans notre code ? **En un seul et unique endroit : la fonction `initSl()` dans [lib/config/service_locator.dart](file:///d:/PROJECT2026/windenergy/lib/config/service_locator.dart) !**
 
-Créons ou modifions un fichier d'injection de dépendances, par exemple `lib/injection_container.dart` :
+Regardez comme le changement est chirurgical :
 
 ```dart
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get_it/get_it.dart';
-import 'package:windenergy/features/data/services/db_service.dart';
-
-// Import Supabase
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:windenergy/features/data/services/supabase/supabase_service.dart';
-
-// Import Firebase
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:windenergy/features/data/services/firebase/firebase_service.dart';
-
-// Repositories
-import 'package:windenergy/features/domain/repositories/authentication_repository.dart';
 import 'package:windenergy/features/data/repositories/authentication_repository_impl.dart';
-import 'package:windenergy/features/domain/repositories/profile_repository.dart';
 import 'package:windenergy/features/data/repositories/profile_repository_impl.dart';
-import 'package:windenergy/features/domain/repositories/turbine_repository.dart';
 import 'package:windenergy/features/data/repositories/turbine_repository_impl.dart';
-
-final getIt = GetIt.instance;
+import 'package:windenergy/features/data/services/db_service.dart';
+import 'package:windenergy/features/data/services/supabase/supabase_service.dart';
+// Import Firebase si vous activez Firebase :
+// import 'package:firebase_core/firebase_core.dart';
+// import 'package:firebase_auth/firebase_auth.dart';
+// import 'package:cloud_firestore/cloud_firestore.dart';
+// import 'package:windenergy/firebase_options.dart';
+// import 'package:windenergy/features/data/services/firebase/firebase_service.dart';
+import 'package:windenergy/features/domain/repositories/authentication_repository.dart';
+import 'package:windenergy/features/domain/repositories/profile_repository.dart';
+import 'package:windenergy/features/domain/repositories/turbine_repository.dart';
+import 'package:windenergy/features/ui/pages/signin/signin_page_view_model.dart';
+import 'package:windenergy/features/ui/pages/signup/signup_page_view_model.dart';
+import 'package:windenergy/features/ui/pages/turbines/turbines_page_view_model.dart';
 
 enum BackendType { supabase, firebase }
 
-void setupServiceLocator({BackendType backend = BackendType.supabase}) {
+Future initSl({BackendType backend = BackendType.supabase}) async {
+  final sl = GetIt.instance;
+
   // ========================================================
-  // 1. CHOIX DU BACKEND EN UNE SEULE CONDITION :
+  // 1. CHOIX DU BACKEND (SEULE ZONE QUI CHANGE !)
   // ========================================================
   if (backend == BackendType.supabase) {
-    getIt.registerLazySingleton<DbService>(
-      () => SupabaseService(supabaseClient: Supabase.instance.client),
+    await dotenv.load();
+    final supabaseUrl = dotenv.get("supabase_url");
+    final supabaseKey = dotenv.get("supabase_key");
+    final supabase = await Supabase.initialize(
+      url: supabaseUrl,
+      publishableKey: supabaseKey,
+    );
+    sl.registerCachedFactory<SupabaseClient>(() => supabase.client);
+    sl.registerCachedFactory<DbService>(
+      () => SupabaseService(supabaseClient: sl()),
     );
   } else {
-    getIt.registerLazySingleton<DbService>(
-      () => FirebaseService(
-        auth: FirebaseAuth.instance,
-        firestore: FirebaseFirestore.instance,
-      ),
-    );
+    // Avec Firebase :
+    // await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    // sl.registerCachedFactory<DbService>(
+    //   () => FirebaseService(
+    //     auth: FirebaseAuth.instance,
+    //     firestore: FirebaseFirestore.instance,
+    //   ),
+    // );
   }
 
   // ========================================================
-  // 2. LES REPOSITORIES NE CHANGENT STRICTEMENT JAMAIS :
+  // 2. REPOSITORIES ET VIEWMODELS : 0 LIGNE MODIFIÉE !
   // ========================================================
-  getIt.registerLazySingleton<AuthenticationRepository>(
-    () => AuthenticationRepositoryImpl(dbService: getIt<DbService>()),
+  sl.registerCachedFactory<AuthenticationRepository>(
+    () => AuthenticationRepositoryImpl(dbService: sl()),
+  );
+  sl.registerCachedFactory<TurbineRepository>(
+    () => TurbineRepositoryImpl(dbService: sl()),
+  );
+  sl.registerCachedFactory<ProfileRepository>(
+    () => ProfileRepositoryImpl(dbService: sl()),
   );
 
-  getIt.registerLazySingleton<ProfileRepository>(
-    () => ProfileRepositoryImpl(dbService: getIt<DbService>()),
+  sl.registerCachedFactory<SigninPageViewModel>(
+    () => SigninPageViewModel(repository: sl()),
   );
-
-  getIt.registerLazySingleton<TurbineRepository>(
-    () => TurbineRepositoryImpl(dbService: getIt<DbService>()),
+  sl.registerCachedFactory<SignupPageViewModel>(
+    () => SignupPageViewModel(repository: sl()),
+  );
+  sl.registerCachedFactory<TurbinesPageViewModel>(
+    () => TurbinesPageViewModel(
+      turbineRepository: sl(),
+      profileRepository: sl(),
+      authenticationRepository: sl(),
+    ),
   );
 }
+
+final sl = GetIt.instance;
 ```
 
 ---
@@ -108,26 +133,24 @@ class MockDbService extends Mock implements DbService {}
 Dans nos tests, nous n'avions injecté ni `SupabaseService` ni `FirebaseService`, mais un `MockDbService`. 
 Par conséquent :
 - Le comportement de vos repositories a été validé de manière universelle.
-- Que vous utilisiez Supabase en production ou Firebase sur un autre parc éolien, la logique métier reste garantie à 100%.
+- Que vous utilisiez Supabase en production ou Firebase sur un autre parc éolien, la logique métier et l'ensemble de vos écrans Flutter (`SigninPage`, `SignupPage`, `TurbinesPage`...) fonctionnent sans aucune modification !
 
 ---
 
 ## 4. Synthèse comparative finale : Supabase vs Firebase
 
-Pour conclure ce module, voici le mémo décisionnel que tout ingénieur Flutter doit avoir en tête :
-
 | Situation | Privilégier Supabase | Privilégier Firebase |
 | :--- | :--- | :--- |
-| **Requêtes relationnelles complexes** (Jointures multiples, calculs SQL avancés, vues agrégées) | ✅ **Idéal** (PostgreSQL natif) | ❌ Complexe (nécessite de la dénormalisation manuelle) |
-| **Mode hors-ligne natif** (Techniciens en sous-sol sans aucun réseau) | ⚠️ Nécessite du code custom ou du cache local | ✅ **Exceptionnel** (Cache Firestore automatique) |
-| **Souveraineté des données & Auto-hébergement** | ✅ **Idéal** (100% open-source, Docker sur site) | ❌ Propriétaire (GCP uniquement) |
-| **Intégration d'outils Google** (Google Analytics, Notifications Push FCM, Crashlytics) | ⚠️ Nécessite d'ajouter Firebase en parallèle | ✅ **Écosystème unifié en un clic** |
+| **Requêtes relationnelles complexes** (Jointures, calculs SQL avancés, vues agrégées) | ✅ **Idéal** (PostgreSQL natif) | ❌ Complexe (nécessite de la dénormalisation manuelle) |
+| **Mode hors-ligne natif** (Techniciens en zone blanche sans aucun réseau) | ⚠️ Nécessite du code custom ou du cache local | ✅ **Exceptionnel** (Cache Firestore automatique) |
+| **Souveraineté des données & Auto-hébergement** | ✅ **Idéal** (100% open-source, Docker sur site) | ❌ Propriétaire (Google Cloud uniquement) |
+| **Intégration d'outils Google** (Analytics, Notifications Push FCM, Crashlytics) | ⚠️ Nécessite d'ajouter Firebase en parallèle | ✅ **Écosystème unifié en un clic** |
 
 ---
 
 ## 5. Attendu final
 
 Pour valider l'ensemble du module Firebase :
-1. Vous êtes capable d'expliquer comment basculer d'un backend à un autre sans toucher à l'interface graphique ni aux repositories.
+1. Vous êtes capable d'expliquer comment basculer de `SupabaseService` à `FirebaseService` dans `lib/config/service_locator.dart` sans toucher à l'UI ni aux repositories.
 2. Vous comprenez la complémentarité entre PostgreSQL (Supabase) et Firestore (Firebase).
 3. Vous disposez de la boîte à outils complète pour bâtir des applications mobiles professionnelles parées pour n'importe quelle stack technologique !

@@ -1,7 +1,10 @@
 import 'package:equatable/equatable.dart';
 import 'package:windenergy/features/domain/entities/position.dart';
 
-enum TurbineStatus{active, inactive}
+enum TurbineStatus{
+  active,
+  inactive
+}
 
 class Turbine extends Equatable{
   final int id;
@@ -19,6 +22,9 @@ class Turbine extends Equatable{
     this.status = TurbineStatus.inactive,
     this.createdAt
   });
+
+  bool get isOnline => status == TurbineStatus.active;
+  String get statusDesc => isOnline? "online": "offline";
 
   @override
   List<Object?> get props => [id];

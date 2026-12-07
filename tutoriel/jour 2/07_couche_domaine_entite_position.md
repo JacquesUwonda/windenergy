@@ -76,4 +76,4 @@ Pour valider cette étape :
    - Aucune erreur sur le fichier `position.dart`.
    - L'entité géographique est prête à être intégrée par composition dans notre entité `Turbine`.
 
-Passons à l'[Étape 8 : Couche Domaine — L'Entité Turbine](file:///d:/PROJECT2026/windenergy/tutoriel/08_couche_domaine_entite_turbine.md).
+Passons à l'[Étape 8 : Couche Domaine — L'Entité Turbine](file:///d:/PROJECT2026/windenergy/tutoriel/jour%202/08_couche_domaine_entite_turbine.md).

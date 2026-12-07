@@ -38,24 +38,36 @@ class Session {
 Comment partager cette `Session` avec `ProfileRepositoryImpl` et `TurbineRepositoryImpl` sans créer de couplage fort ?
 Grâce au package **`get_it`** !
 
-`GetIt` est un registre global en mémoire (Service Locator) ultra-rapide. Il permet d'enregistrer une instance (`registerSingleton`) et de la récupérer partout dans le code avec `GetIt.instance.get<T>()`.
+`GetIt` est un registre global en mémoire (Service Locator) ultra-rapide. Il permet d'enregistrer une instance et de la récupérer partout dans le code avec `GetIt.instance.get<T>()`.
+
+### `registerSingleton` vs `registerCachedFactory` dans GetIt
+Dans `GetIt`, plusieurs modes d'enregistrement existent :
+- **`registerSingleton<T>(instance)`** : Garde une instance unique en mémoire pour toute la durée de vie de l'application.
+- **`registerCachedFactory<T>(() => instance)`** : Utilise une fonction fabrique avec mise en cache intelligente (référence faible / cache) : l'objet est réutilisé tant qu'il est nécessaire, tout en restant facilement recréable et gérable proprement en mémoire. C'est le mode que nous utilisons largement dans notre projet !
 
 ### Le cycle de vie dynamique de la Session :
-1. **À la connexion (`signIn` ou `signUp`)** :
+1. **À la connexion (`signIn`)** :
    ```dart
    session = Session(userId: ret.value!);
+   if (!getIt.isRegistered<Session>()) {
+     getIt.registerCachedFactory<Session>(() => session!);
+   }
+   ```
+2. **À l'inscription (`signUp`)** :
+   ```dart
+   session = Session(userId: result.value!);
    if (!getIt.isRegistered<Session>()) {
      getIt.registerSingleton<Session>(session!);
    }
    ```
-2. **À la déconnexion (`signOut`)** :
+3. **À la déconnexion (`signOut`)** :
    ```dart
    session = null;
    if (getIt.isRegistered<Session>()) {
      getIt.unregister<Session>();
    }
    ```
-3. **Dans les autres repositories (`ProfileRepositoryImpl`, `TurbineRepositoryImpl`)** :
+4. **Dans les autres repositories (`ProfileRepositoryImpl`, `TurbineRepositoryImpl`)** :
    ```dart
    final session = GetIt.instance.get<Session>();
    return await dbService.readProfile(userId: session.userId);

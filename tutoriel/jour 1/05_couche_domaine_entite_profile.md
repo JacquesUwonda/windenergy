@@ -11,7 +11,7 @@ Une **Entité (Entity)** est un objet qui encapsule les données et règles mét
 ### Règle d'or de l'Entité :
 - L'entité doit être **purement Dart**. Elle ne doit importer aucun paquet de base de données (pas de Supabase, pas de Firebase, pas de SQLite) et aucun widget graphique (`material.dart`).
 - Elle représente la vérité métier, peu importe d'où proviennent les données.
-- Elle doit être **immuable** (`immutable`) : ses propriétés sont déclarées `final`. Pour modifier une information, on crée une nouvelle instance de l'objet plutôt que de muter l'objet existant. Cela évite les effets de bord imprévisibles dans l'application.
+- Elle doit être **immuable** (`immutable`) : ses propriétés sont déclarées `final`. Pour modifier une information, on crée une nouvelle instance de l'objet plutôt que de muter l'objet existant.
 
 ---
 
@@ -22,6 +22,7 @@ Pour gérer notre parc éolien, chaque utilisateur connecté possède :
 - Une adresse email (`email`).
 - Son nom complet (`fullName`).
 - La date de création de son compte (`createdAt`).
+- Une propriété calculée (`initials`) permettant d'extraire automatiquement les initiales du technicien (ex: `"Jean Dupont"` -> `"JD"`) pour les afficher dans son avatar circulaire !
 
 ---
 
@@ -32,18 +33,12 @@ Créez le fichier [lib/features/domain/entities/profile.dart](file:///d:/PROJECT
 ```dart
 import "package:equatable/equatable.dart";
 
-/// [Profile] représente l'identité d'un technicien ou superviseur
-/// de la station d'énergie éolienne.
 class Profile extends Equatable {
   final String id;
   final String email;
   final String fullName;
   final DateTime? createdAt;
 
-  /// Constructeur constant avec valeurs par défaut.
-  ///
-  /// L'utilisation de [const] permet à Dart d'optimiser la mémoire
-  /// en réutilisant les mêmes instances immuables.
   const Profile({
     this.id = "",
     this.email = "",
@@ -51,9 +46,17 @@ class Profile extends Equatable {
     this.createdAt,
   });
 
-  /// [props] définit les attributs utilisés pour tester l'égalité entre deux profils.
-  ///
-  /// Ici, nous considérons que l'identité d'un profil repose avant tout sur son [id].
+  String get initials {
+    final parts = fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
+  }
+
   @override
   List<Object?> get props => [id];
 }
@@ -63,36 +66,44 @@ class Profile extends Equatable {
 
 ## 4. Explications détaillées du code
 
-### 1. `class Profile extends Equatable`
-En héritant de `Equatable`, nous déléguons la gestion de l'opérateur d'égalité `==`.
+### 1. `class Profile extends Equatable` et `const Profile(...)`
+- `Equatable` gère automatiquement la comparaison par valeur (`==` et `hashCode`) sur la base de `props => [id]`.
+- Le mot-clé `const` permet à Dart de réutiliser la même instance mémoire immuable et d'optimiser les performances de l'application.
+- Les paramètres nommés avec valeurs par défaut (`this.id = ""`) rendent le code plus lisible et protègent contre les valeurs nulles inattendues.
 
-### 2. Pourquoi `const Profile(...)` ?
-Le mot-clé `const` devant un constructeur est une optimisation majeure de Dart :
-- Si vous instanciez deux fois `const Profile(id: "tech_01")` à différents endroits de votre application, la machine virtuelle Dart n'allouera qu'un seul emplacement mémoire.
-- Cela accélère considérablement l'exécution et allège la consommation de mémoire vive de l'application mobile.
+### 2. Pourquoi placer le getter `initials` directement dans l'Entité ?
+Examinons attentivement cette logique :
+```dart
+String get initials {
+  final parts = fullName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first[0].toUpperCase();
+  return (parts.first[0] + parts.last[0]).toUpperCase();
+}
+```
+- `fullName.trim()` : Supprime les espaces inutiles au début et à la fin.
+- `.split(RegExp(r'\s+'))` : Découpe le nom sur un ou plusieurs espaces consécutifs (expression régulière `\s+`).
+- `.where((p) => p.isNotEmpty).toList()` : Élimine les éléments vides.
+- **Gestion défensive des cas limites** :
+  - Si `fullName` est vide (`""`), on renvoie `'?'` (aucun risque d'erreur `RangeError`).
+  - S'il n'y a qu'un seul mot (`"Jacques"`), on renvoie `"J"`.
+  - S'il y a plusieurs mots (`"Jacques Mbuyi"` ou `"Jean Luc Picard"`), on prend la première lettre du premier mot et la première lettre du dernier mot en majuscules (`"JM"` ou `"JP"`).
 
-### 3. Les paramètres nommés entre accolades `{ ... }`
-En Dart, placer les paramètres du constructeur entre accolades `{ this.id = "" }` permet :
-- De les rendre **nommés** lors de l'appel : `Profile(id: "123", email: "jean@eolien.fr")`. C'est infiniment plus lisible que des paramètres positionnels où l'on risque d'inverser l'email et le nom sans s'en rendre compte.
-- De leur attribuer des **valeurs par défaut** (ici des chaînes vides `""`), évitant ainsi les erreurs `null pointer` inattendues si un champ n'est pas renseigné.
-
-### 4. `DateTime? createdAt`
-Le point d'interrogation `?` indique que la propriété est "nullable" (Système de *Sound Null Safety* de Dart). Si la date de création n'est pas encore connue lors de la saisie d'un profil, `createdAt` peut valoir `null` en toute sécurité sans provoquer de crash.
-
-### 5. `List<Object?> get props => [id];`
-Pour `Profile`, l'identifiant technique `id` suffit pour garantir l'unicité du compte technicien. Deux objets `Profile` ayant le même `id` seront reconnus comme représentant le même utilisateur.
+**Pourquoi ici et pas dans le widget d'avatar ?**  
+Parce que calculer les initiales d'un profil est une règle de domaine réutilisable partout (avatar dans le header, page de profil, liste de techniciens) et très facile à tester unitairement sans lancer l'interface graphique !
 
 ---
 
 ## 5. Attendu final
 
 Pour valider cette étape :
-1. Vérifiez que le fichier existe et qu'il est syntaxiquement correct :
+1. Vérifiez que le fichier [lib/features/domain/entities/profile.dart](file:///d:/PROJECT2026/windenergy/lib/features/domain/entities/profile.dart) est bien créé et contient le getter `initials`.
+2. Lancez l'analyse statique :
    ```bash
    flutter analyze
    ```
-2. **Ce que vous devez observer :**
+3. **Ce que vous devez observer :**
    - Aucune erreur de compilation n'est levée.
-   - Votre entité `Profile` est prête à être manipulée par nos repositories et ViewModels.
+   - Votre entité `Profile` est prête à être manipulée par nos repositories et nos widgets UI.
 
-Passons maintenant à la modélisation de l'enregistrement de l'éolienne dans l'[Étape 6 : Couche Domaine — L'Entité PairingCode](file:///d:/PROJECT2026/windenergy/tutoriel/06_couche_domaine_entite_pairing_code.md).
+Passons maintenant à la modélisation de l'enregistrement de l'éolienne dans l'[Étape 6 : Couche Domaine — L'Entité PairingCode](file:///d:/PROJECT2026/windenergy/tutoriel/jour%201/06_couche_domaine_entite_pairing_code.md).

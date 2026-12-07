@@ -15,16 +15,22 @@ Pour éviter cela, nous combinons les principes de la **Clean Architecture** (pr
 
 ---
 
-## 2. Les 4 Couches du Projet WindEnergy
+## 2. Les Couches du Projet WindEnergy
 
 Notre code source dans `lib/` est rigoureusement compartimenté :
 
 ```text
 ┌────────────────────────────────────────────────────────┐
-│                        UI                              │
-│       Vues (Pages / Widgets) & ViewModels              │
+│                       CONFIG                           │
+│       Service Locator (GetIt) & Initialisation         │
 └───────────────────────────┬────────────────────────────┘
-                            │
+                            │ câble toutes les couches
+                            ▼
+┌────────────────────────────────────────────────────────┐
+│                        UI                              │
+│  Design System (themes, widgets) + Pages & ViewModels  │
+└───────────────────────────┬────────────────────────────┘
+                            │ appelle les contrats
                             ▼
 ┌────────────────────────────────────────────────────────┐
 │                      DOMAIN                            │
@@ -39,51 +45,65 @@ Notre code source dans `lib/` est rigoureusement compartimenté :
                             │ utilise
 ┌───────────────────────────┴────────────────────────────┘
 │                      UTILS                             │
-│       Result Pattern (Success/Error) & Exceptions      │
+│  Result Pattern, ServerException & StateNotifier       │
 └────────────────────────────────────────────────────────┘
 ```
 
 ### Rôle de chaque couche :
 1. **`lib/utils/` (Les outils transverses)** :
-   Contient la gestion des résultats fonctionnels (`Result<T>`, `Success<T>`, `Error<T>`) et les exceptions techniques (`ServerException`).
+   Contient la gestion des résultats fonctionnels (`Result<T>`, `Success<T>`, `Error<T>`), les exceptions techniques (`ServerException`) et la classe de base des ViewModels (`StateNotifier`).
 2. **`lib/features/domain/` (Le Cœur Métier - Domaine)** :
-   - `entities/` : Les objets métiers fondamentaux (`Profile`, `Turbine`, `PairingCode`, `Position`, `Telemetry`).
+   - `entities/` : Les objets métiers fondamentaux (`Profile`, `Turbine`, `PairingCode`, `Position`, `Telemetry`, `TelemetryHourly`).
    - `repositories/` : Les **interfaces abstraites** (contrats) définissant ce que l'application sait faire, sans se soucier du *comment*.
    - **Règle absolue :** Le Domaine ne dépend d'aucune bibliothèque externe (ni Supabase, ni HTTP, ni widgets Flutter).
 3. **`lib/features/data/` (La Couche Données)** :
    - `services/` : Les contrats et implémentations techniques pour interagir avec les API et le matériel (`DbService`, `SupabaseService`, `PositionService`).
-   - `repositories/` : L'implémentation concrète des repositories du Domaine qui orchestrent les services et gèrent les sessions.
+   - `repositories/` : L'implémentation concrète des repositories du Domaine qui orchestrent les services et gèrent la `Session`.
 4. **`lib/features/ui/` (La Présentation MVVM)** :
-   - `core/widgets/` : Composants graphiques réutilisables (`CustomTextFormField`, boutons, jauges).
-   - `pages/` : Les écrans découpés par fonctionnalité, chacun accompagné de son **ViewModel** qui pilote son état logique.
+   - `core/themes/` : Palette de couleurs centralisée (`DefaultColors`).
+   - `core/ui_utils/` : Fonctions utilitaires d'affichage (formatage des nombres).
+   - `core/widgets/` : Bibliothèque complète de composants graphiques réutilisables (boutons, formulaires, cartes éoliennes, boussole d'orientation).
+   - `pages/` : Les écrans découpés par fonctionnalité (`signin`, `signup`, `turbines`, `add_turbine`, `pairing_code`, `tubine_detail`), chacun accompagné de son **ViewModel**.
+5. **`lib/config/` (La Configuration)** :
+   - `service_locator.dart` : Le chef d'orchestre qui charge `.env`, initialise Supabase et enregistre toutes nos dépendances dans `GetIt`.
 
 ---
 
 ## 3. Structure exacte des répertoires du projet
 
-Voici l'arborescence complète à créer dans `lib/` :
+Voici l'arborescence complète que nous allons construire progressivement dans `lib/` :
 
 ```text
 lib/
+├── config/
+│   └── service_locator.dart        # Initialisation .env, Supabase et GetIt (sl)
 ├── features/
 │   ├── data/
-│   │   ├── repositories/       # AuthenticationRepositoryImpl, TurbineRepositoryImpl...
-│   │   │   └── session.dart    # Modélisation de la session active (userId)
-│   │   └── services/           # DbService, PositionService
-│   │       └── supabase/       # SupabaseService et ses modèles DTO (fromMap)
+│   │   ├── repositories/           # AuthenticationRepositoryImpl, ProfileRepositoryImpl, TurbineRepositoryImpl
+│   │   │   └── session.dart        # Modélisation de la session active (userId)
+│   │   └── services/               # DbService, PositionService
+│   │       └── supabase/           # SupabaseService et ses modèles DTO (fromMap)
 │   │           └── models/
 │   ├── domain/
-│   │   ├── entities/           # Profile, Turbine, PairingCode, Position, Telemetry...
-│   │   └── repositories/       # AuthenticationRepository, TurbineRepository...
+│   │   ├── entities/               # Profile, PairingCode, Position, Turbine, Telemetry, TelemetryHourly
+│   │   └── repositories/           # AuthenticationRepository, ProfileRepository, TurbineRepository
 │   └── ui/
 │       ├── core/
-│       │   └── widgets/        # CustomTextFormField...
+│       │   ├── themes/             # default.dart (DefaultColors)
+│       │   ├── ui_utils/           # ui_utils.dart (UiUtils)
+│       │   └── widgets/            # Tous les composants réutilisables du Design System
 │       └── pages/
-│           └── login/          # LoginPage et LoginPageViewModel
+│           ├── signin/             # SigninPage + SigninPageViewModel
+│           ├── signup/             # SignupPage + SignupPageViewModel
+│           ├── turbines/           # TurbinesPage + TurbinesPageViewModel
+│           ├── add_turbine/        # AddTurbinePage + AddTurbinePageModel
+│           ├── pairing_code/       # PairingCodePage + PairingCodeViewModel
+│           └── tubine_detail/      # TurbineDetailPage + TurbineDetailPageViewModel
 ├── utils/
-│   ├── exceptions.dart         # ServerException
-│   └── result.dart             # Result<T>, Success<T>, Error<T>
-└── main.dart                   # Point d'entrée de l'application
+│   ├── exceptions.dart             # ServerException
+│   ├── result.dart                 # Result<T>, Success<T>, Error<T>, FutureResult<T>
+│   └── state_notifier.dart         # StateNotifier (base des ViewModels MVVM)
+└── main.dart                       # Point d'entrée et table des routes nommées
 ```
 
 ---
@@ -91,7 +111,11 @@ lib/
 ## 4. Attendu final
 
 Pour valider cette étape :
-1. Vérifiez que votre dossier `lib/` est structuré selon les 4 répertoires cardinaux : `features/data`, `features/domain`, `features/ui`, et `utils`.
-2. Vous comprenez que le **Domain** est le cœur indépendant, que la **Data** fournit les données via des services et repositories, et que l'**UI** affiche les informations via des ViewModels.
+1. Créez les dossiers de base dans `lib/` (`config`, `utils`, `features/domain`, `features/data`, `features/ui`).
+2. Vous comprenez clairement que :
+   - Le **Domain** est le cœur indépendant.
+   - La **Data** fournit les données via des services et repositories.
+   - L'**UI** sépare le Design System (`core/`) des écrans et ViewModels (`pages/`).
+   - La **Config** relie le tout proprement grâce à `GetIt`.
 
-Passons à la gestion fonctionnelle des erreurs dans l'[Étape 4 : Gestion des erreurs avec le Pattern Result](file:///d:/PROJECT2026/windenergy/tutoriel/jour%201/04_pattern_result_gestion_erreurs.md).
+Passons à la gestion fonctionnelle des erreurs dans l'[Étape 4 : Gestion des erreurs avec le Pattern Result et ServerException](file:///d:/PROJECT2026/windenergy/tutoriel/jour%201/04_pattern_result_gestion_erreurs.md).

@@ -124,7 +124,6 @@ class FirebaseService extends DbService {
       }
       final profile = ProfileFirebaseModel.fromMap(
         map: docSnapshot.data()!,
-        id: docSnapshot.id,
       );
       return Success(value: profile);
     } catch (e) {
@@ -184,7 +183,7 @@ class FirebaseService extends DbService {
 
       final list = <Turbine>[];
       for (final doc in querySnapshot.docs) {
-        list.add(TurbineFirebaseModel.fromMap(map: doc.data(), id: doc.id));
+        list.add(TurbineFirebaseModel.fromMap(map: doc.data()));
       }
       return Success(value: list);
     } catch (e) {

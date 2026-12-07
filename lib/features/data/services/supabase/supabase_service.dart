@@ -97,13 +97,15 @@ class SupabaseService extends DbService{
   @override
   FutureResult<List<Turbine>> readTurbines({String userId = ""})async {
     try{
-      final responseList = await supabaseClient.from("turbines_with_status").select().eq("user_id", userId);
+      print("userId $userId");
+      final responseList = await supabaseClient.from("turbines_with_status").select().eq("profile_id", userId);
       final ret = <Turbine>[];
       for(final response in responseList){
         ret.add(TurbineSupabaseModel.fromMap(map: response));
       }
       return Success(value: ret);
     } catch(e){
+      print(e);
       throw ServerException(reason: "an error occurred on the server");
     }
   }
